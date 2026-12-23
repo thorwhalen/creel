@@ -20,7 +20,15 @@ import importlib
 import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Optional, Protocol, runtime_checkable
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    Mapping,
+    Optional,
+    Protocol,
+    runtime_checkable,
+)
 
 from creel.evidence import (
     AUTO,
@@ -159,6 +167,9 @@ class LLMExtractor:
     id_attribute: Optional[str] = None
     policy: Optional[ExtractionPolicy] = None
 
+    # the prompt asks for "names/ids": extract() then looks for the node of that name
+    endpoints_may_be_names: ClassVar[bool] = True
+
     def __call__(self, ctx: ExtractionContext) -> Extraction:
         client = ctx.services.get("llm")
         if client is None:
@@ -258,13 +269,15 @@ def items_to_extraction(
 
     Each item is grounded (faithfulness gate) and gets an evidence record. Shared by
     the single-element :class:`LLMExtractor` and the :class:`ClusterLLMExtractor`.
+    ``text`` is what the model read; values are looked up in the text sources of ``ctx``,
+    and in ``text`` only when there are none.
     """
     nodes, edges = [], []
-    source_id = next((s.id for s in ctx.sources.texts()), "source")
+    texts = {s.id: s.content for s in ctx.sources.texts()} or {"source": text}
     derived = ",".join(s.id for s in ctx.sources.texts()) or "source"
     for i, item in enumerate(items):
         attrs = {k: v for k, v in item.items() if not str(k).startswith("_")}
-        grounding, verified = _ground(attrs, text, source_id)
+        grounding, verified = _ground(attrs, texts)
         evidence = Evidence(
             provenance=Provenance(
                 derived_from=derived,
@@ -275,12 +288,12 @@ def items_to_extraction(
             confidence=_confidence(verified, base_confidence, review_below),
         )
         if isinstance(element_type, EdgeType):
+            ends = item.get("_source"), item.get("_target")
             edges.append(
                 ExtractedEdge(
                     f"{element_type.id}:{i}",
                     element_type.id,
-                    str(item.get("_source", "")),
-                    str(item.get("_target", "")),
+                    *("" if end is None else str(end) for end in ends),
                     attrs,
                     evidence,
                 )
@@ -325,11 +338,18 @@ def _confidence(
     )
 
 
-def _ground(attrs: Mapping[str, Any], text: str, source_id: str):
-    """Faithfulness gate: ground the first string value that occurs verbatim in ``text``."""
+def _ground(attrs: Mapping[str, Any], texts: Mapping[str, str]):
+    """Faithfulness gate: ground the first string value that occurs verbatim in a source.
+
+    ``texts`` maps a source id to its text; the position is the one in that text.
+    """
     for value in attrs.values():
-        if isinstance(value, str) and value and value in text:
+        if not isinstance(value, str) or not value:
+            continue
+        for source_id, text in texts.items():
             start = text.find(value)
+            if start == -1:
+                continue
             end = start + len(value)
             return (
                 TextQuoteSelector(
@@ -354,6 +374,8 @@ class ClusterLLMExtractor:
 
     max_retries: int = 2
     model: Optional[str] = None
+
+    endpoints_may_be_names: ClassVar[bool] = True
 
     def __call__(self, ctx: ExtractionContext) -> Extraction:
         client = ctx.services.get("llm")

@@ -188,12 +188,15 @@ class GraphSpec:
 
     def is_subtype(self, type_id: str, ancestor_id: str) -> bool:
         """True if ``type_id`` equals or descends from ``ancestor_id`` (is_a + mixins)."""
-        if type_id == ancestor_id:
-            return True
-        et = self.element_type(type_id)
-        if et is None:
-            return False
-        return any(self.is_subtype(p, ancestor_id) for p in et.parents)
+        seen, to_see = set(), [type_id]
+        while to_see:
+            current = to_see.pop()
+            if current == ancestor_id:
+                return True
+            et = None if current in seen else self.element_type(current)
+            seen.add(current)
+            to_see.extend(et.parents if et else ())
+        return False
 
     def iter_element_types(self) -> Iterable[ElementType]:
         """Yield every node-type then every edge-type."""
@@ -213,19 +216,22 @@ def effective_attributes(spec: GraphSpec, type_id: str) -> "dict[str, AttrSchema
 
     Walks ``is_a`` then ``mixins`` (depth-first), with a subtype's own attributes
     overriding inherited ones of the same name. Returns an insertion-ordered dict
-    keyed by attribute name. Unknown ``type_id`` yields an empty dict.
+    keyed by attribute name. Unknown ``type_id`` yields an empty dict. On a cycle of
+    types, one that is met again among its own descendants adds nothing.
     """
-    et = spec.element_type(type_id)
-    if et is None:
-        return {}
-    resolved: dict[str, AttrSchema] = {}
-    # Inherited first (so own attributes override), parents in is_a→mixins order.
-    for parent_id in et.parents:
-        for name, attr in effective_attributes(spec, parent_id).items():
-            resolved[name] = attr
-    for attr in et.attributes:
-        resolved[attr.name] = attr
-    return resolved
+
+    def resolve(type_id: str, below: tuple[str, ...]) -> "dict[str, AttrSchema]":
+        et = spec.element_type(type_id)
+        if et is None or type_id in below:
+            return {}
+        resolved: dict[str, AttrSchema] = {}
+        # Inherited first (so own attributes override), parents in is_a→mixins order.
+        for parent_id in et.parents:
+            resolved.update(resolve(parent_id, (*below, type_id)))
+        resolved.update((attr.name, attr) for attr in et.attributes)
+        return resolved
+
+    return resolve(type_id, ())
 
 
 def _by_id(items: Sequence[Any], value: str, *, key: str = "id") -> Optional[Any]:

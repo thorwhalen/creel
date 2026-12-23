@@ -14,6 +14,32 @@ from typing import Any, Mapping
 _NUMERIC = ("int", "float", "number")
 # a single run of leading sign + digits + at most one decimal point (post-cleaning)
 _NUMBER_RE = re.compile(r"^-?\d+(?:\.\d+)?$|^-?\.\d+$")
+# ISO 4217 codes, some that the euro or another code replaced, and two in common use
+# (CNH, RMB). Only in capitals, since many are also words or names ("mad", "Ron"); without
+# ALL and TOP, which are words in capitals too ("TOP 10").
+_CURRENCY_CODES = """
+AED AFN AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+CAD CDF CHF CLF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP
+GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS
+KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR
+MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD
+RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TRY
+TTD TWD TZS UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XDR XOF XPF YER ZAR ZMW
+ZWG ANG ATS BEF BGN DEM EEK ESP FIM FRF GRD HRK IEP ITL LTL LVL NLG PTE SIT SKK CNH RMB
+""".split()
+_CURRENCY_MARKS = "|".join(
+    [
+        *_CURRENCY_CODES,
+        "(?i:usd|eur|gbp|chf|cad|aud|jpy)",
+        r"(?i:rs|kr)\.?|zł|Kč|Ft|лв\.?|円|元|원",
+        r"(?:US|CA|AU|NZ|HK|MX|NT|[ACRS])\s?(?=\$)",  # the country of a dollar
+    ]
+)
+# one mark, as a word of its own, before or after everything else but signs and brackets
+_CURRENCY_MARK_RE = re.compile(
+    rf"^(?P<before>[^\w.]*)(?:{_CURRENCY_MARKS})(?![^\W\d_])"
+    rf"|(?<![^\W\d_])(?:{_CURRENCY_MARKS})(?=[^\w.]*$)"
+)
 
 
 def slug(value: Any) -> str:
@@ -40,11 +66,15 @@ def slug(value: Any) -> str:
 def cast_value(value: Any, to: str | None) -> Any:
     """Cast ``value`` to ``to`` (``int``/``float``/``number``); else return unchanged.
 
-    Numeric casts tolerate thousands separators and surrounding currency symbols and
-    accept already-numeric inputs. **Non-scalar** values are handled structurally
+    Numeric casts tolerate thousands separators and a currency symbol or code at either
+    end, and accept already-numeric inputs. **Non-scalar** values are handled structurally
     (lists/tuples cast element-wise; mappings returned unchanged) and **any string
     that doesn't denote a single number** (dates like ``"2020-01-01"``, codes like
-    ``"12-34"``) is returned unchanged rather than crashing.
+    ``"12-34"``, and anything with other letters in it, like ``"3 million"``) is returned
+    unchanged rather than crashing.
+
+    >>> cast_value("USD 1,000", "int"), cast_value("3 million", "int")
+    (1000, '3 million')
     """
     if to not in _NUMERIC:
         return value
@@ -57,7 +87,10 @@ def cast_value(value: Any, to: str | None) -> Any:
     elif isinstance(value, Mapping):
         return value
     else:
-        cleaned = re.sub(r"[^0-9.\-]", "", str(value))
+        text = _CURRENCY_MARK_RE.sub(r"\g<before>", str(value), count=1)
+        if any(ch.isalpha() for ch in text):
+            return value
+        cleaned = re.sub(r"[^0-9.\-]", "", text)
         if not _NUMBER_RE.match(cleaned):
             return value
         number = float(cleaned)
