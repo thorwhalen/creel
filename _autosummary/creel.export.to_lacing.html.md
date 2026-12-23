@@ -72,7 +72,7 @@ Default lacing tier for exported creel annotations.
 
 The path prefix of the `NodeRef` built for each kind of creel target.
 
-### creel.export.to_lacing.lacing_id(creel_id, , namespace=UUID('9d6c3f0e-5b6a-5c1e-9a4e-6372656c0001'))
+### creel.export.to_lacing.lacing_id(creel_id, `*`, namespace=UUID('9d6c3f0e-5b6a-5c1e-9a4e-6372656c0001'))
 
 The lacing UUID for a creel annotation id: stable across exports.
 
@@ -123,7 +123,7 @@ target was a graph element rather than a source region.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### creel.export.to_lacing.to_lacing_annotation(annotation, , tier='creel', reference=None, attributed_to=None, generated_by=None, namespace=UUID('9d6c3f0e-5b6a-5c1e-9a4e-6372656c0001'))
+### creel.export.to_lacing.to_lacing_annotation(annotation, `*`, tier='creel', reference=None, attributed_to=None, generated_by=None, namespace=UUID('9d6c3f0e-5b6a-5c1e-9a4e-6372656c0001'))
 
 A `lacing.Annotation` carrying *annotation*, source link intact.
 

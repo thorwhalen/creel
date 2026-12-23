@@ -83,7 +83,7 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 
 Decide whether two nodes denote the same real entity.
 
-#### same(a, b, , context=None)
+#### same(a, b, `*`, context=None)
 
 Return `True` if `a` and `b` are the same entity.
 
@@ -97,7 +97,7 @@ Normalize an entity mention for matching: casefold, strip punctuation/legal/hono
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### creel.resolve.resolve_graph(graph, resolver, , context=None)
+### creel.resolve.resolve_graph(graph, resolver, `*`, context=None)
 
 Return a new graph with same-entity nodes merged and edges remapped.
 

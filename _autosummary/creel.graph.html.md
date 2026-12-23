@@ -37,7 +37,7 @@ Edge ids are unique across the whole graph (not merely per node pair); this is
 what makes the canonical JSON edge-by-id map and per-element provenance possible
 (decision D4/D8).
 
-#### add_edge(edge_id, , source, target, type, attributes=None)
+#### add_edge(edge_id, `*`, source, target, type, attributes=None)
 
 Add a typed edge with an explicit, globally-unique id.
 
@@ -47,7 +47,7 @@ sacred) or if an endpoint is missing.
 * **Return type:**
   [`Edge`](creel.graph.model.html.md#creel.graph.model.Edge)
 
-#### add_node(node_id, , types=(), attributes=None)
+#### add_node(node_id, `*`, types=(), attributes=None)
 
 Add (or merge into) a node. Re-adding an id merges types/attributes.
 
@@ -154,7 +154,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 An immutable view of a graph node: its id, type label(s), and attributes.
 
-### creel.graph.from_canonical_dict(data, , validate=True)
+### creel.graph.from_canonical_dict(data, `*`, validate=True)
 
 Rebuild a [`Graph`](#creel.graph.Graph) from a canonical dict.
 
@@ -165,14 +165,14 @@ with a clear error rather than a confusing `KeyError` mid-build.
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.graph.from_canonical_json(text, , validate=True)
+### creel.graph.from_canonical_json(text, `*`, validate=True)
 
 Parse canonical JSON `text` into a [`Graph`](#creel.graph.Graph) (see [`from_canonical_dict()`](#creel.graph.from_canonical_dict)).
 
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.graph.to_canonical_dict(graph, , spec=None)
+### creel.graph.to_canonical_dict(graph, `*`, spec=None)
 
 Build the canonical dict for `graph` (edges id-sorted; ready to serialise).
 
@@ -182,7 +182,7 @@ so a reader knows which grammar the instance claims to conform to.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.graph.to_canonical_json(graph, , spec=None, indent=2)
+### creel.graph.to_canonical_json(graph, `*`, spec=None, indent=2)
 
 Serialise `graph` to canonical JSON text — deterministic and git-diffable.
 

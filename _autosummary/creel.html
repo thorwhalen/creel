@@ -1940,7 +1940,8 @@ element-level evidence as a fallback, or <code class="docutils literal notransla
 <dd><p>Resolve the full attribute set for a type, including inherited attributes.</p>
 <p>Walks <code class="docutils literal notranslate"><span class="pre">is_a</span></code> then <code class="docutils literal notranslate"><span class="pre">mixins</span></code> (depth-first), with a subtype’s own attributes
 overriding inherited ones of the same name. Returns an insertion-ordered dict
-keyed by attribute name. Unknown <code class="docutils literal notranslate"><span class="pre">type_id</span></code> yields an empty dict.</p>
+keyed by attribute name. Unknown <code class="docutils literal notranslate"><span class="pre">type_id</span></code> yields an empty dict. On a cycle of
+types, one that is met again among its own descendants adds nothing.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference internal" href="creel.spec.model.html#creel.spec.model.AttrSchema" title="creel.spec.model.AttrSchema"><code class="xref py py-class docutils literal notranslate"><span class="pre">AttrSchema</span></code></a>]</span></p>
@@ -2700,7 +2701,7 @@ is found instead of returning the list.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=79d558ae"></script>
+</div><script src="../_static/documentation_options.js?v=d0952cc8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

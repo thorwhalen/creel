@@ -2,8 +2,8 @@
 
 The in-memory Labeled Property Graph (LPG) — creel’s runtime source of truth.
 
-Per decision D1 the model is an LPG: nodes and edges each have a \*\*stable string
-id\*\*, one or more type labels, and a typed attribute bag. Edges are first-class —
+Per decision D1 the model is an LPG: nodes and edges each have a **stable string
+id**, one or more type labels, and a typed attribute bag. Edges are first-class —
 they carry their own identity and attributes, so parallel edges of the same type
 between the same endpoints (two distinct fundings) stay distinguishable.
 
@@ -48,7 +48,7 @@ Edge ids are unique across the whole graph (not merely per node pair); this is
 what makes the canonical JSON edge-by-id map and per-element provenance possible
 (decision D4/D8).
 
-#### add_edge(edge_id, , source, target, type, attributes=None)
+#### add_edge(edge_id, `*`, source, target, type, attributes=None)
 
 Add a typed edge with an explicit, globally-unique id.
 
@@ -58,7 +58,7 @@ sacred) or if an endpoint is missing.
 * **Return type:**
   [`Edge`](#creel.graph.model.Edge)
 
-#### add_node(node_id, , types=(), attributes=None)
+#### add_node(node_id, `*`, types=(), attributes=None)
 
 Add (or merge into) a node. Re-adding an id merges types/attributes.
 

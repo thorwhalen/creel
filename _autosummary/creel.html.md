@@ -491,7 +491,7 @@ Edge ids are unique across the whole graph (not merely per node pair); this is
 what makes the canonical JSON edge-by-id map and per-element provenance possible
 (decision D4/D8).
 
-#### add_edge(edge_id, , source, target, type, attributes=None)
+#### add_edge(edge_id, `*`, source, target, type, attributes=None)
 
 Add a typed edge with an explicit, globally-unique id.
 
@@ -501,7 +501,7 @@ sacred) or if an endpoint is missing.
 * **Return type:**
   [`Edge`](creel.graph.model.html.md#creel.graph.model.Edge)
 
-#### add_node(node_id, , types=(), attributes=None)
+#### add_node(node_id, `*`, types=(), attributes=None)
 
 Add (or merge into) a node. Re-adding an id merges types/attributes.
 
@@ -614,7 +614,7 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 
 Render an [`AnnotatedGraph`](#creel.AnnotatedGraph) into a [`RenderArtifact`](#creel.RenderArtifact).
 
-#### render(graph, , options=None)
+#### render(graph, `*`, options=None)
 
 Produce the rendered artifact.
 
@@ -837,7 +837,7 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 
 Decide whether two nodes denote the same real entity.
 
-#### same(a, b, , context=None)
+#### same(a, b, `*`, context=None)
 
 Return `True` if `a` and `b` are the same entity.
 
@@ -1061,7 +1061,8 @@ Resolve the full attribute set for a type, including inherited attributes.
 
 Walks `is_a` then `mixins` (depth-first), with a subtype’s own attributes
 overriding inherited ones of the same name. Returns an insertion-ordered dict
-keyed by attribute name. Unknown `type_id` yields an empty dict.
+keyed by attribute name. Unknown `type_id` yields an empty dict. On a cycle of
+types, one that is met again among its own descendants adds nothing.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`AttrSchema`](creel.spec.model.html.md#creel.spec.model.AttrSchema)]
@@ -1080,7 +1081,7 @@ Evaluate every case and aggregate the results.
 * **Return type:**
   [`CorpusResult`](creel.evaluation.html.md#creel.evaluation.CorpusResult)
 
-### creel.extract(sources, graph_spec, extractors=None, , cache=None, services=None, on_missing_binding='schema_as_extractor', schema_as_extractor=None, resolve=None)
+### creel.extract(sources, graph_spec, extractors=None, `*`, cache=None, services=None, on_missing_binding='schema_as_extractor', schema_as_extractor=None, resolve=None)
 
 Read `sources`, populate the graph described by `graph_spec`, return it.
 
@@ -1105,7 +1106,7 @@ Args (beyond the 3rd, keyword-only):
   A [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph) (the SSOT). `graph.evidence` maps
   element id → evidence record; `graph.report` holds run diagnostics.
 
-### creel.from_canonical_dict(data, , validate=True)
+### creel.from_canonical_dict(data, `*`, validate=True)
 
 Rebuild a [`Graph`](#creel.Graph) from a canonical dict.
 
@@ -1116,14 +1117,14 @@ with a clear error rather than a confusing `KeyError` mid-build.
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.from_canonical_json(text, , validate=True)
+### creel.from_canonical_json(text, `*`, validate=True)
 
 Parse canonical JSON `text` into a [`Graph`](#creel.Graph) (see [`from_canonical_dict()`](#creel.from_canonical_dict)).
 
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.ingest(path, , source_id=None, loader=None)
+### creel.ingest(path, `*`, source_id=None, loader=None)
 
 Load the file at `path` into a [`Source`](creel.sources.html.md#creel.sources.Source).
 
@@ -1147,7 +1148,7 @@ Normalize an entity mention for matching: casefold, strip punctuation/legal/hono
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### creel.reanchor(selector, text, , hint=None, fuzzy=True)
+### creel.reanchor(selector, text, `*`, hint=None, fuzzy=True)
 
 Re-locate a `TextQuoteSelector` in (possibly changed) `text`.
 
@@ -1176,7 +1177,7 @@ Decorator registering a verifier *factory* under `name`.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Verifier`](creel.verify.protocol.html.md#creel.verify.protocol.Verifier)]], [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Verifier`](creel.verify.protocol.html.md#creel.verify.protocol.Verifier)]]
 
-### creel.reify(graph, edge_type, , node_type=None, subject_edge_type=None, object_edge_type=None)
+### creel.reify(graph, edge_type, `*`, node_type=None, subject_edge_type=None, object_edge_type=None)
 
 Return a new graph with every `edge_type` edge promoted to a node.
 
@@ -1188,7 +1189,7 @@ unchanged. Other edge-types are untouched, so this is a per-edge-type toggle.
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.resolve_graph(graph, resolver, , context=None)
+### creel.resolve_graph(graph, resolver, `*`, context=None)
 
 Return a new graph with same-entity nodes merged and edges remapped.
 
@@ -1199,7 +1200,7 @@ graph is untouched; the result’s `report["merges"]` lists each merge.
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.schema_description_verifier(element_type, , threshold=0.5)
+### creel.schema_description_verifier(element_type, `*`, threshold=0.5)
 
 Build the default `llm_rubric` for an element, seeded from its `description`.
 
@@ -1216,7 +1217,7 @@ Attach an evidence record to a specific attribute value (key `(id, attribute)`).
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### creel.to_canonical_dict(graph, , spec=None)
+### creel.to_canonical_dict(graph, `*`, spec=None)
 
 Build the canonical dict for `graph` (edges id-sorted; ready to serialise).
 
@@ -1226,7 +1227,7 @@ so a reader knows which grammar the instance claims to conform to.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.to_canonical_json(graph, , spec=None, indent=2)
+### creel.to_canonical_json(graph, `*`, spec=None, indent=2)
 
 Serialise `graph` to canonical JSON text — deterministic and git-diffable.
 
@@ -1256,7 +1257,7 @@ Cytoscape is the natural default interactive view (decision D15).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.to_dot(graph, , label_attr=None)
+### creel.to_dot(graph, `*`, label_attr=None)
 
 Render the graph as Graphviz DOT (a directed multigraph).
 
@@ -1288,7 +1289,7 @@ Project to JSON Graph Format (v2-style: nodes as an id→object map).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.to_mermaid(graph, , label_attr=None)
+### creel.to_mermaid(graph, `*`, label_attr=None)
 
 Render the graph as a Mermaid `flowchart` (ids aliased to be Mermaid-safe).
 
@@ -1316,7 +1317,7 @@ rows for that edge-type (else an empty list).
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### creel.to_turtle(graph, , base='https://creel.dev/ns/')
+### creel.to_turtle(graph, `*`, base='https://creel.dev/ns/')
 
 Emit RDF-star Turtle; edge attributes annotate quoted triples `<< s p o >>`.
 
@@ -1327,7 +1328,7 @@ them downstream by also reifying on the edge id if needed.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### creel.unreify(graph, edge_type, , node_type=None, subject_edge_type=None, object_edge_type=None)
+### creel.unreify(graph, edge_type, `*`, node_type=None, subject_edge_type=None, object_edge_type=None)
 
 Invert [`reify()`](#creel.reify): collapse well-formed relation-nodes back into edges.
 
@@ -1349,7 +1350,7 @@ graph document.
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### creel.validate_graph(graph, spec, , raise_on_error=False)
+### creel.validate_graph(graph, spec, `*`, raise_on_error=False)
 
 Return the list of grammar-conformance issues for `graph` under `spec`.
 

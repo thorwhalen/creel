@@ -31,7 +31,7 @@ Cytoscape is the natural default interactive view (decision D15).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.view.to_dot(graph, , label_attr=None)
+### creel.view.to_dot(graph, `*`, label_attr=None)
 
 Render the graph as Graphviz DOT (a directed multigraph).
 
@@ -49,7 +49,7 @@ index, so the extracted graph flows into graph+vector RAG without coupling.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### creel.view.to_mermaid(graph, , label_attr=None)
+### creel.view.to_mermaid(graph, `*`, label_attr=None)
 
 Render the graph as a Mermaid `flowchart` (ids aliased to be Mermaid-safe).
 

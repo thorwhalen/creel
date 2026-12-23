@@ -10,8 +10,8 @@ This is creel’s single public entry point and the embodiment of the whole pack
 3. maps each resolved extractor over the sources (embarrassingly parallel in
    principle; run sequentially here for determinism and simplicity);
 4. assembles the results into a Labeled Property Graph — nodes first, then the
-   edges that reference them — attaching each element’s evidence to the separable
-   audit sidecar;
+   edges that reference them (by node id, or by name in what a language model wrote)
+   — attaching each element’s evidence to the separable audit sidecar;
 5. returns the graph (the single source of truth), with `graph.evidence` and
    `graph.report` carrying the joinable audit/diagnostic layers.
 
@@ -23,7 +23,7 @@ verifier subsystem (decision D6), not of the facade.
 | [`extract`](#creel.facade.extract)(sources, graph_spec[, extractors, ...])   | Read `sources`, populate the graph described by `graph_spec`, return it.   |
 |----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
 
-### creel.facade.extract(sources, graph_spec, extractors=None, , cache=None, services=None, on_missing_binding='schema_as_extractor', schema_as_extractor=None, resolve=None)
+### creel.facade.extract(sources, graph_spec, extractors=None, `*`, cache=None, services=None, on_missing_binding='schema_as_extractor', schema_as_extractor=None, resolve=None)
 
 Read `sources`, populate the graph described by `graph_spec`, return it.
 

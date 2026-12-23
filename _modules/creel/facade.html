@@ -286,8 +286,8 @@
 <span class="sd">3. maps each resolved extractor over the sources (embarrassingly parallel in</span>
 <span class="sd">   principle; run sequentially here for determinism and simplicity);</span>
 <span class="sd">4. assembles the results into a Labeled Property Graph — nodes first, then the</span>
-<span class="sd">   edges that reference them — attaching each element's evidence to the separable</span>
-<span class="sd">   audit sidecar;</span>
+<span class="sd">   edges that reference them (by node id, or by name in what a language model wrote)</span>
+<span class="sd">   — attaching each element's evidence to the separable audit sidecar;</span>
 <span class="sd">5. returns the graph (the single source of truth), with ``graph.evidence`` and</span>
 <span class="sd">   ``graph.report`` carrying the joinable audit/diagnostic layers.</span>
 
@@ -297,15 +297,19 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">unicodedata</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cached_property</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">creel.bindings</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtractorBindings</span><span class="p">,</span> <span class="n">coerce_bindings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">creel.extract.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span><span class="p">,</span> <span class="n">NullCache</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">creel.extract.protocol</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtractionContext</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">creel.graph.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Graph</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">creel.extract.protocol</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtractedEdge</span><span class="p">,</span> <span class="n">ExtractionContext</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">creel.extract.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">slug</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">creel.graph.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Graph</span><span class="p">,</span> <span class="n">Node</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">creel.join</span><span class="w"> </span><span class="kn">import</span> <span class="n">ResolvedPlan</span><span class="p">,</span> <span class="n">SchemaAsExtractor</span><span class="p">,</span> <span class="n">join</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">creel.sources</span><span class="w"> </span><span class="kn">import</span> <span class="n">SourcesArg</span><span class="p">,</span> <span class="n">coerce_sources</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">creel.spec.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">GraphSpec</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">creel.spec.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">GraphSpec</span><span class="p">,</span> <span class="n">effective_attributes</span>
 
 <span class="c1"># on_missing_binding policies</span>
 <span class="n">SCHEMA_AS_EXTRACTOR</span> <span class="o">=</span> <span class="s2">"schema_as_extractor"</span>
@@ -393,6 +397,84 @@
 
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_Endpoints</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Finds the node an edge's end refers to: by id, else by a name only one node has.</span>
+
+<span class="sd">    A name is looked up only for the edges a language model wrote: it is asked for "the</span>
+<span class="sd">    names/ids" of the two ends, where another extractor's endpoint is an id or a mistake.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">graph</span><span class="p">:</span> <span class="n">Graph</span><span class="p">,</span> <span class="n">spec</span><span class="p">:</span> <span class="n">GraphSpec</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_graph</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_spec</span> <span class="o">=</span> <span class="n">graph</span><span class="p">,</span> <span class="n">spec</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_found</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="nd">@cached_property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_by_name</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Node</span><span class="p">]]:</span>
+        <span class="n">by_name</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_graph</span><span class="o">.</span><span class="n">nodes</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_names</span><span class="p">(</span><span class="n">node</span><span class="p">):</span>
+                <span class="n">by_name</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">node</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">by_name</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">node</span><span class="p">:</span> <span class="n">Node</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What a text may call ``node``: its ``name``, or when its type has no such</span>
+<span class="sd">        attribute the first one it has; and the attribute its id was made from."""</span>
+        <span class="n">attributes</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">attributes</span>
+        <span class="n">types</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">types</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_spec</span><span class="o">.</span><span class="n">node_type</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
+        <span class="n">declared</span> <span class="o">=</span> <span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="n">effective_attributes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_spec</span><span class="p">,</span> <span class="n">t</span><span class="p">))</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">types</span><span class="p">]</span>
+        <span class="n">first</span> <span class="o">=</span> <span class="p">[</span><span class="n">names</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">declared</span> <span class="k">if</span> <span class="n">names</span> <span class="ow">and</span> <span class="s2">"name"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">]</span>
+        <span class="n">id_part</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">attributes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="p">([</span><span class="s2">"name"</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"name"</span> <span class="ow">in</span> <span class="n">attributes</span> <span class="k">else</span> <span class="n">first</span><span class="p">)]</span>
+        <span class="n">names</span> <span class="o">+=</span> <span class="p">[</span>
+            <span class="n">v</span>
+            <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">attributes</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">))</span> <span class="ow">and</span> <span class="n">slug</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">==</span> <span class="n">id_part</span>
+        <span class="p">]</span>
+        <span class="k">return</span> <span class="p">{</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">_name_key</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">edge</span><span class="p">:</span> <span class="n">ExtractedEdge</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">by_name</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">        </span><span class="sd">"""The ids of the nodes that the source and the target of ``edge`` may mean."""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_find</span><span class="p">(</span><span class="n">edge</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">edge</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="s2">"subject_type"</span><span class="p">,</span> <span class="n">by_name</span><span class="o">=</span><span class="n">by_name</span><span class="p">),</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_find</span><span class="p">(</span><span class="n">edge</span><span class="o">.</span><span class="n">target</span><span class="p">,</span> <span class="n">edge</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="s2">"object_type"</span><span class="p">,</span> <span class="n">by_name</span><span class="o">=</span><span class="n">by_name</span><span class="p">),</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_find</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">edge_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">by_name</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_graph</span><span class="o">.</span><span class="n">has_node</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">[</span><span class="n">ref</span><span class="p">]</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">_name_key</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">by_name</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_spec</span><span class="o">.</span><span class="n">edge_type</span><span class="p">(</span><span class="n">edge_type</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">type_ids</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_endpoint_types</span><span class="p">(</span><span class="n">edge_type</span><span class="p">,</span> <span class="n">role</span><span class="p">))</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">type_ids</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_found</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_found</span><span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="n">type_ids</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="n">node</span><span class="o">.</span><span class="n">id</span>
+                <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">())</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">type_ids</span>
+                <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_spec</span><span class="o">.</span><span class="n">is_subtype</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">u</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">types</span> <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">type_ids</span>
+                <span class="p">)</span>
+            <span class="p">]</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_found</span><span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="n">type_ids</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_endpoint_types</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">edge_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""What ``edge_type`` says of that end, or else the edge types it inherits from."""</span>
+        <span class="n">seen</span><span class="p">,</span> <span class="n">level</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(),</span> <span class="p">[</span><span class="n">edge_type</span><span class="p">]</span>
+        <span class="k">while</span> <span class="n">level</span><span class="p">:</span>
+            <span class="n">types</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_spec</span><span class="o">.</span><span class="n">edge_type</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">level</span> <span class="k">if</span> <span class="n">t</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">]</span>
+            <span class="n">seen</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">level</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">found</span> <span class="o">:=</span> <span class="p">[</span><span class="nb">getattr</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">role</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">types</span> <span class="k">if</span> <span class="n">t</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">role</span><span class="p">)]:</span>
+                <span class="k">return</span> <span class="n">found</span>
+            <span class="n">level</span> <span class="o">=</span> <span class="p">[</span><span class="n">parent</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">types</span> <span class="k">if</span> <span class="n">t</span> <span class="k">for</span> <span class="n">parent</span> <span class="ow">in</span> <span class="n">t</span><span class="o">.</span><span class="n">parents</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">[]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_name_key</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``name`` without its case and spacing; empty when there is nothing to read in it."""</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFKC"</span><span class="p">,</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">))</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span>
+    <span class="k">return</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">split</span><span class="p">())</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isalnum</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">key</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_run_plan</span><span class="p">(</span>
     <span class="n">plan</span><span class="p">:</span> <span class="n">ResolvedPlan</span><span class="p">,</span>
     <span class="n">bundle</span><span class="p">,</span>
@@ -416,7 +498,8 @@
         <span class="p">)</span>
         <span class="n">extraction</span> <span class="o">=</span> <span class="n">step</span><span class="o">.</span><span class="n">extractor</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span>
         <span class="n">all_nodes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">extraction</span><span class="o">.</span><span class="n">nodes</span><span class="p">)</span>
-        <span class="n">all_edges</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">extraction</span><span class="o">.</span><span class="n">edges</span><span class="p">)</span>
+        <span class="n">by_name</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">extractor</span><span class="p">,</span> <span class="s2">"endpoints_may_be_names"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+        <span class="n">all_edges</span><span class="o">.</span><span class="n">extend</span><span class="p">((</span><span class="n">edge</span><span class="p">,</span> <span class="n">by_name</span><span class="p">)</span> <span class="k">for</span> <span class="n">edge</span> <span class="ow">in</span> <span class="n">extraction</span><span class="o">.</span><span class="n">edges</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">all_nodes</span><span class="p">:</span>
         <span class="n">graph</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">types</span><span class="o">=</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">type</span><span class="p">,),</span> <span class="n">attributes</span><span class="o">=</span><span class="n">node</span><span class="o">.</span><span class="n">attributes</span><span class="p">)</span>
@@ -424,12 +507,17 @@
             <span class="n">graph</span><span class="o">.</span><span class="n">evidence</span><span class="p">[</span><span class="n">node</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">evidence</span>
 
     <span class="n">skipped</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">edge</span> <span class="ow">in</span> <span class="n">all_edges</span><span class="p">:</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">graph</span><span class="o">.</span><span class="n">has_node</span><span class="p">(</span><span class="n">edge</span><span class="o">.</span><span class="n">source</span><span class="p">)</span> <span class="ow">and</span> <span class="n">graph</span><span class="o">.</span><span class="n">has_node</span><span class="p">(</span><span class="n">edge</span><span class="o">.</span><span class="n">target</span><span class="p">)):</span>
+    <span class="n">endpoints</span> <span class="o">=</span> <span class="n">_Endpoints</span><span class="p">(</span><span class="n">graph</span><span class="p">,</span> <span class="n">graph_spec</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">edge</span><span class="p">,</span> <span class="n">by_name</span> <span class="ow">in</span> <span class="n">all_edges</span><span class="p">:</span>
+        <span class="n">sources</span><span class="p">,</span> <span class="n">targets</span> <span class="o">=</span> <span class="n">endpoints</span><span class="o">.</span><span class="n">of</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="n">by_name</span><span class="o">=</span><span class="n">by_name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">sources</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">targets</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">is_missing</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">sources</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">targets</span>
             <span class="n">skipped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="p">{</span>
                     <span class="s2">"edge_id"</span><span class="p">:</span> <span class="n">edge</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-                    <span class="s2">"reason"</span><span class="p">:</span> <span class="s2">"missing-endpoint"</span><span class="p">,</span>
+                    <span class="s2">"reason"</span><span class="p">:</span> <span class="s2">"missing-endpoint"</span>
+                    <span class="k">if</span> <span class="n">is_missing</span>
+                    <span class="k">else</span> <span class="s2">"ambiguous-endpoint"</span><span class="p">,</span>
                     <span class="s2">"source"</span><span class="p">:</span> <span class="n">edge</span><span class="o">.</span><span class="n">source</span><span class="p">,</span>
                     <span class="s2">"target"</span><span class="p">:</span> <span class="n">edge</span><span class="o">.</span><span class="n">target</span><span class="p">,</span>
                 <span class="p">}</span>
@@ -437,8 +525,8 @@
             <span class="k">continue</span>
         <span class="n">graph</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span>
             <span class="n">edge</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
-            <span class="n">source</span><span class="o">=</span><span class="n">edge</span><span class="o">.</span><span class="n">source</span><span class="p">,</span>
-            <span class="n">target</span><span class="o">=</span><span class="n">edge</span><span class="o">.</span><span class="n">target</span><span class="p">,</span>
+            <span class="n">source</span><span class="o">=</span><span class="n">sources</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+            <span class="n">target</span><span class="o">=</span><span class="n">targets</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
             <span class="nb">type</span><span class="o">=</span><span class="n">edge</span><span class="o">.</span><span class="n">type</span><span class="p">,</span>
             <span class="n">attributes</span><span class="o">=</span><span class="n">edge</span><span class="o">.</span><span class="n">attributes</span><span class="p">,</span>
         <span class="p">)</span>
@@ -474,7 +562,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=79d558ae"></script>
+</div><script src="../../_static/documentation_options.js?v=d0952cc8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

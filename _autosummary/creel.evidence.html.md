@@ -176,7 +176,7 @@ Serialise to a plain dict with a `type` discriminator.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.evidence.deterministic_evidence(, source_id, generated_by, grounding=())
+### creel.evidence.deterministic_evidence(`*`, source_id, generated_by, grounding=())
 
 Build an [`Evidence`](#creel.evidence.Evidence) record for a deterministic extraction (confidence 1.0).
 

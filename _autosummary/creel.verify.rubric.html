@@ -287,14 +287,14 @@
           <section id="module-creel.verify.rubric">
 <span id="creel-verify-rubric"></span><h1>creel.verify.rubric<a class="headerlink" href="#module-creel.verify.rubric" title="Link to this heading">¶</a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">llm_rubric</span></code> — a verifier defined purely by natural-language instructions.</p>
-<p>This is the capability the user emphasised: a verifier that is *fully specified by
-instructions to an LLM*, which judges robustly where a hardcoded comparison cannot
+<p>This is the capability the user emphasised: a verifier that is <em>fully specified by
+instructions to an LLM</em>, which judges robustly where a hardcoded comparison cannot
 (decision D9). It follows the G-Eval shape — a criterion (optionally expanded into
 chain-of-thought eval steps) form-filled into a normalised <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code> score with a
 mandatory <code class="docutils literal notranslate"><span class="pre">reason</span></code>.</p>
 <p>The judge model is <strong>injected</strong> via <code class="docutils literal notranslate"><span class="pre">context.services[&quot;judge&quot;]</span></code> so the core never
-pins a provider SDK, the call is testable with a fake judge, and the **judge can be
-held distinct from the extractor model** (self-preference-bias mitigation). The
+pins a provider SDK, the call is testable with a fake judge, and the <strong>judge can be
+held distinct from the extractor model</strong> (self-preference-bias mitigation). The
 default rubric is *seeded from the element’s own schema <a href="#id1"><span class="problematic" id="id2">``</span></a>description``* — the dual
 of schema-as-extractor (schema-as-verifier).</p>
 <p>A judge is any callable <code class="docutils literal notranslate"><span class="pre">(prompt:</span> <span class="pre">str)</span> <span class="pre">-&gt;</span> <span class="pre">{&quot;score&quot;:</span> <span class="pre">float,</span> <span class="pre">&quot;reason&quot;:</span> <span class="pre">str}</span></code> (a raw
@@ -410,7 +410,7 @@ schema-as-extractor also becomes the grading criterion.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=79d558ae"></script>
+</div><script src="../_static/documentation_options.js?v=d0952cc8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -73,7 +73,7 @@ element-level evidence as a fallback, or `None`.
 * **Return type:**
   [`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Evidence`](creel.evidence.html.md#creel.evidence.Evidence)]
 
-### creel.trace.reanchor(selector, text, , hint=None, fuzzy=True)
+### creel.trace.reanchor(selector, text, `*`, hint=None, fuzzy=True)
 
 Re-locate a `TextQuoteSelector` in (possibly changed) `text`.
 

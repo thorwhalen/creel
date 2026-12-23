@@ -47,7 +47,7 @@ bump on additive/breaking changes).
 * **Type:**
   Canonical-format version (SchemaVer-style
 
-### creel.graph.canonical.from_canonical_dict(data, , validate=True)
+### creel.graph.canonical.from_canonical_dict(data, `*`, validate=True)
 
 Rebuild a `Graph` from a canonical dict.
 
@@ -58,14 +58,14 @@ with a clear error rather than a confusing `KeyError` mid-build.
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.graph.canonical.from_canonical_json(text, , validate=True)
+### creel.graph.canonical.from_canonical_json(text, `*`, validate=True)
 
 Parse canonical JSON `text` into a `Graph` (see [`from_canonical_dict()`](#creel.graph.canonical.from_canonical_dict)).
 
 * **Return type:**
   [`Graph`](creel.graph.model.html.md#creel.graph.model.Graph)
 
-### creel.graph.canonical.to_canonical_dict(graph, , spec=None)
+### creel.graph.canonical.to_canonical_dict(graph, `*`, spec=None)
 
 Build the canonical dict for `graph` (edges id-sorted; ready to serialise).
 
@@ -75,7 +75,7 @@ so a reader knows which grammar the instance claims to conform to.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.graph.canonical.to_canonical_json(graph, , spec=None, indent=2)
+### creel.graph.canonical.to_canonical_json(graph, `*`, spec=None, indent=2)
 
 Serialise `graph` to canonical JSON text — deterministic and git-diffable.
 

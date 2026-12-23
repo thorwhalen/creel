@@ -149,7 +149,7 @@ Decorator registering a verifier *factory* under `name`.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Verifier`](creel.verify.protocol.html.md#creel.verify.protocol.Verifier)]], [`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Verifier`](creel.verify.protocol.html.md#creel.verify.protocol.Verifier)]]
 
-### creel.verify.schema_description_verifier(element_type, , threshold=0.5)
+### creel.verify.schema_description_verifier(element_type, `*`, threshold=0.5)
 
 Build the default `llm_rubric` for an element, seeded from its `description`.
 

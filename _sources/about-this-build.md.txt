@@ -5,19 +5,19 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-11-24 00:22 UTC** from commit <a href="https://github.com/thorwhalen/creel/commit/4d071518da40b0c66a888d5f4631364ac61a4cec"><code>4d07151</code></a> on branch <code>main</code>, for **creel 0.1.6** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-23 19:27 UTC** from commit <a href="https://github.com/thorwhalen/creel/commit/76977a83e434aca3f2a9616052e408430423d6bb"><code>76977a8</code></a> on branch <code>main</code>, for **creel 0.1.7** (from <code>pyproject.toml</code>).
 
 :::{warning}
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.6) is behind the latest release on PyPI (0.1.7): `pip install creel` gives newer code than these docs describe.
+- The documented version (0.1.7) is behind the latest release on PyPI (0.1.8): `pip install creel` gives newer code than these docs describe.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/thorwhalen/creel/commit/4d071518da40b0c66a888d5f4631364ac61a4cec"><code>4d071518da40b0c66a888d5f4631364ac61a4cec</code></a> |
+| Commit | <a href="https://github.com/thorwhalen/creel/commit/76977a83e434aca3f2a9616052e408430423d6bb"><code>76977a83e434aca3f2a9616052e408430423d6bb</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -28,15 +28,15 @@ The documentation and the package may be misaligned:
 | | |
 |---|---|
 | Repository | <code>thorwhalen/creel</code> |
-| Run | <a href="https://github.com/thorwhalen/creel/actions/runs/45296388908">45296388908</a> |
+| Run | <a href="https://github.com/thorwhalen/creel/actions/runs/51418492531">51418492531</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>4d071518da40b0c66a888d5f4631364ac61a4cec</code> (in the history of the built commit) |
+| Event commit | <code>76977a83e434aca3f2a9616052e408430423d6bb</code> (in the history of the built commit) |
 
 ## Tools
 
 | | |
 |---|---|
-| epythet | 0.2.25 |
+| epythet | 0.2.32 |
 | Sphinx | 9.1.1 |
 | docutils | 0.22.4 |
 | Python | 3.12.16 |
@@ -55,14 +55,14 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/creel/0.1.7/">0.1.7</a>, newer than the documented version (0.1.6).
+Latest release: <a href="https://pypi.org/project/creel/0.1.8/">0.1.8</a>, newer than the documented version (0.1.7).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/creel && cd creel
-git checkout 4d071518da40b0c66a888d5f4631364ac61a4cec
-pip install "epythet==0.2.25"
+git checkout 76977a83e434aca3f2a9616052e408430423d6bb
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

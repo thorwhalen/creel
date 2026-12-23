@@ -47,7 +47,7 @@ A factory `(element_type, spec) -> Extractor` used when an element has no bindin
 
 alias of `Callable`[[[`ElementType`](creel.spec.model.html.md#creel.spec.model.ElementType), [`GraphSpec`](creel.spec.model.html.md#creel.spec.model.GraphSpec)], [`Extractor`](creel.html.md#creel.Extractor)]
 
-### creel.join.join(spec, bindings, , schema_as_extractor=None)
+### creel.join.join(spec, bindings, `*`, schema_as_extractor=None)
 
 Equijoin `spec` with `bindings` by element id into a [`ResolvedPlan`](#creel.join.ResolvedPlan).
 

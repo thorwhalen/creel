@@ -46,7 +46,7 @@ Project to JSON Graph Format (v2-style: nodes as an id→object map).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### creel.export.to_turtle(graph, , base='https://creel.dev/ns/')
+### creel.export.to_turtle(graph, `*`, base='https://creel.dev/ns/')
 
 Emit RDF-star Turtle; edge attributes annotate quoted triples `<< s p o >>`.
 

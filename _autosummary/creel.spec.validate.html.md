@@ -40,7 +40,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 A single grammar-conformance problem found in an instance graph.
 
-### creel.spec.validate.validate_attributes(attributes, type_id, spec, , element_id='')
+### creel.spec.validate.validate_attributes(attributes, type_id, spec, `*`, element_id='')
 
 Validate a single element’s `attributes` against its type’s effective schema.
 
@@ -51,7 +51,7 @@ checked here so the model can be re-asked with the specific failures.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`ValidationIssue`](#creel.spec.validate.ValidationIssue)]
 
-### creel.spec.validate.validate_graph(graph, spec, , raise_on_error=False)
+### creel.spec.validate.validate_graph(graph, spec, `*`, raise_on_error=False)
 
 Return the list of grammar-conformance issues for `graph` under `spec`.
 

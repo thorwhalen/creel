@@ -37,7 +37,7 @@ Bases: [`Protocol`](https://docs.python.org/3/library/typing.html#typing.Protoco
 
 Render an [`AnnotatedGraph`](#creel.render.AnnotatedGraph) into a [`RenderArtifact`](#creel.render.RenderArtifact).
 
-#### render(graph, , options=None)
+#### render(graph, `*`, options=None)
 
 Produce the rendered artifact.
 

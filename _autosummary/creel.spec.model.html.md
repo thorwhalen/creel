@@ -184,7 +184,8 @@ Resolve the full attribute set for a type, including inherited attributes.
 
 Walks `is_a` then `mixins` (depth-first), with a subtype’s own attributes
 overriding inherited ones of the same name. Returns an insertion-ordered dict
-keyed by attribute name. Unknown `type_id` yields an empty dict.
+keyed by attribute name. Unknown `type_id` yields an empty dict. On a cycle of
+types, one that is met again among its own descendants adds nothing.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`AttrSchema`](#creel.spec.model.AttrSchema)]
