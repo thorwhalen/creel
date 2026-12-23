@@ -8,8 +8,8 @@ This is creel's single public entry point and the embodiment of the whole packag
 3. maps each resolved extractor over the sources (embarrassingly parallel in
    principle; run sequentially here for determinism and simplicity);
 4. assembles the results into a Labeled Property Graph — nodes first, then the
-   edges that reference them, by node id or by name — attaching each element's
-   evidence to the separable audit sidecar;
+   edges that reference them (by node id, or by name in what a language model wrote)
+   — attaching each element's evidence to the separable audit sidecar;
 5. returns the graph (the single source of truth), with ``graph.evidence`` and
    ``graph.report`` carrying the joinable audit/diagnostic layers.
 
@@ -19,7 +19,9 @@ verifier subsystem (decision D6), not of the facade.
 
 from __future__ import annotations
 
+import unicodedata
 from collections import defaultdict
+from functools import cached_property
 from typing import Any, Mapping, Optional, Union
 
 from creel.bindings import ExtractorBindings, coerce_bindings
@@ -114,51 +116,80 @@ def extract(
     return graph
 
 
-def _names(node: Node) -> set[str]:
-    """The names a relation may give a node, slugged: its id's, and what identifies it.
-
-    What identifies a node is its ``name`` and its first attribute, from which the LLM
-    strategy makes its id.
-    """
-    first = next(iter(node.attributes.values()), None)
-    named = [node.id.partition(":")[2], node.attributes.get("name"), first]
-    return {slug(n) for n in named if _has_name(n)}
-
-
-def _has_name(value: Any) -> bool:
-    return value is not None and any(ch.isalnum() for ch in str(value))
-
-
 class _Endpoints:
-    """Finds the node an edge's end refers to: by id, else by a name only one node has."""
+    """Finds the node an edge's end refers to: by id, else by a name only one node has.
+
+    A name is looked up only for the edges a language model wrote: it is asked for "the
+    names/ids" of the two ends, where another extractor's endpoint is an id or a mistake.
+    """
 
     def __init__(self, graph: Graph, spec: GraphSpec):
         self._graph, self._spec = graph, spec
-        self._by_name: dict[str, list[Node]] = defaultdict(list)
-        for node in graph.nodes():
-            for name in _names(node):
-                self._by_name[name].append(node)
+        self._found: dict[tuple[str, tuple[str, ...]], list[str]] = {}
 
-    def find(self, ref: str, type_id: Optional[str]) -> list[str]:
-        """The ids of the nodes ``ref`` may mean, of type ``type_id`` when it is given."""
+    @cached_property
+    def _by_name(self) -> dict[str, list[Node]]:
+        by_name = defaultdict(list)
+        for node in self._graph.nodes():
+            for name in _names(node):
+                by_name[name].append(node)
+        return by_name
+
+    def of(self, edge: ExtractedEdge, *, by_name: bool) -> tuple[list[str], list[str]]:
+        """The ids of the nodes that the source and the target of ``edge`` may mean."""
+        return (
+            self._find(edge.source, edge.type, "subject_type", by_name=by_name),
+            self._find(edge.target, edge.type, "object_type", by_name=by_name),
+        )
+
+    def _find(self, ref: str, edge_type: str, role: str, *, by_name: bool) -> list[str]:
         if self._graph.has_node(ref):
             return [ref]
-        if not _has_name(ref):
+        name = _name_key(ref)
+        if not by_name or not name or self._spec.edge_type(edge_type) is None:
             return []
-        return [
-            node.id
-            for node in self._by_name.get(slug(ref), ())
-            if type_id is None
-            or any(self._spec.is_subtype(t, type_id) for t in node.types)
-        ]
+        type_ids = tuple(self._endpoint_types(edge_type, role))
+        if (name, type_ids) not in self._found:
+            self._found[name, type_ids] = [
+                node.id
+                for node in self._by_name.get(name, ())
+                if not type_ids
+                or any(
+                    self._spec.is_subtype(t, u) for t in node.types for u in type_ids
+                )
+            ]
+        return self._found[name, type_ids]
 
-    def of(self, edge: ExtractedEdge) -> tuple[list[str], list[str]]:
-        """The candidate nodes for the two ends of ``edge``."""
-        edge_type = self._spec.edge_type(edge.type)
-        return (
-            self.find(edge.source, getattr(edge_type, "subject_type", None)),
-            self.find(edge.target, getattr(edge_type, "object_type", None)),
-        )
+    def _endpoint_types(self, edge_type: str, role: str) -> list[str]:
+        """What ``edge_type`` says of that end, or else the edge types it inherits from."""
+        seen, level = set(), [edge_type]
+        while level:
+            types = [self._spec.edge_type(t) for t in level if t not in seen]
+            seen.update(level)
+            if found := [getattr(t, role) for t in types if t and getattr(t, role)]:
+                return found
+            level = [parent for t in types if t for parent in t.parents]
+        return []
+
+
+def _names(node: Node) -> set[str]:
+    """What a text may call ``node``: its ``name``, or else its first attribute (that is
+    what the LLM strategy makes an id from), and the attribute its id was made from."""
+    attributes = node.attributes
+    id_part = str(node.id).partition(":")[2]
+    names = [attributes.get("name") or next(iter(attributes.values()), None)]
+    names += [
+        v
+        for v in attributes.values()
+        if isinstance(v, (str, int)) and slug(v) == id_part
+    ]
+    return {key for key in map(_name_key, names) if key}
+
+
+def _name_key(name: Any) -> str:
+    """``name`` without its case and spacing; empty when there is nothing to read in it."""
+    key = unicodedata.normalize("NFKC", "" if name is None else str(name)).casefold()
+    return " ".join(key.split()) if any(ch.isalnum() for ch in key) else ""
 
 
 def _run_plan(
@@ -184,7 +215,8 @@ def _run_plan(
         )
         extraction = step.extractor(ctx)
         all_nodes.extend(extraction.nodes)
-        all_edges.extend(extraction.edges)
+        by_name = getattr(step.extractor, "endpoints_may_be_names", False)
+        all_edges.extend((edge, by_name) for edge in extraction.edges)
 
     for node in all_nodes:
         graph.add_node(node.id, types=(node.type,), attributes=node.attributes)
@@ -193,14 +225,16 @@ def _run_plan(
 
     skipped: list[dict[str, str]] = []
     endpoints = _Endpoints(graph, graph_spec)
-    for edge in all_edges:
-        sources, targets = endpoints.of(edge)
+    for edge, by_name in all_edges:
+        sources, targets = endpoints.of(edge, by_name=by_name)
         if not (len(sources) == len(targets) == 1):
             is_missing = not sources or not targets
             skipped.append(
                 {
                     "edge_id": edge.id,
-                    "reason": "missing-endpoint" if is_missing else "ambiguous-endpoint",
+                    "reason": "missing-endpoint"
+                    if is_missing
+                    else "ambiguous-endpoint",
                     "source": edge.source,
                     "target": edge.target,
                 }

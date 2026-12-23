@@ -6,8 +6,14 @@ The LLM client is injected and faked: no network.
 import pytest
 
 from creel import AttrSchema, EdgeType, GraphSpec, NodeType, extract
-from creel.extract.llm import LLMExtractor
-from creel.sources import Source
+from creel.extract.llm import LLMExtractor, items_to_extraction
+from creel.extract.protocol import (
+    ExtractedEdge,
+    ExtractedNode,
+    Extraction,
+    ExtractionContext,
+)
+from creel.sources import Source, coerce_sources
 
 FUNDS = EdgeType("funds", subject_type="donor", object_type="project")
 SPEC = GraphSpec(
@@ -45,6 +51,7 @@ def _ends(graph):
         ("gov x ", "WATER ACCESS"),
         ("donor:gov-x", "project:water-access"),  # ids
         ("donor:gov-x", "Water Access"),
+        ("Gov  X", "water access"),
     ],
 )
 def test_a_relation_lands_on_the_nodes_it_names(source, target):
@@ -86,10 +93,85 @@ def test_two_nodes_of_one_name_are_reported_not_guessed():
     }
 
 
+def _donors(*donors, source, spec=SPEC, edge="funds", id_attribute="code"):
+    """Whom a relation from ``source`` lands on, and why not."""
+    g = _graph(
+        spec=spec,
+        bindings={"donor": LLMExtractor(id_attribute=id_attribute)},
+        donor=list(donors),
+        project=[{"title": "Water"}],
+        **{edge: [{"_source": source, "_target": "Water"}]},
+    )
+    ends = [e.source for e in g.edges_of_type(edge)]
+    return ends, [s["reason"] for s in g.report["skipped_edges"]]
+
+
+def test_names_that_differ_only_in_marks_are_told_apart():
+    cs = {"name": "C++", "code": "1"}, {"name": "C#", "code": "2"}
+    assert _donors(*cs, source="c#") == (["donor:2"], [])
+    assert _donors(cs[0], source="C#") == ([], ["missing-endpoint"])
+    assert _donors(cs[0], source="C") == ([], ["missing-endpoint"])
+
+
+def test_only_what_names_a_node_is_looked_up():
+    donor = {"country": "France", "name": "AFD", "code": "GX-1"}
+    assert _donors(donor, source="AFD") == (["donor:gx-1"], [])
+    assert _donors(donor, source="GX-1") == (["donor:gx-1"], [])
+    assert _donors(donor, source="France") == ([], ["missing-endpoint"])
+    unnamed = {"title": "Agency", "code": "7"}
+    assert _donors(unnamed, source="agency") == (["donor:7"], [])
+
+
+def test_a_number_is_a_name_too():
+    assert _donors({"name": "Nought", "code": 0}, source=0) == (["donor:0"], [])
+
+
+def test_an_edge_type_inherits_the_types_of_its_ends():
+    spec = GraphSpec(
+        node_types=SPEC.node_types,
+        edge_types=(FUNDS, EdgeType("cofunds", is_a="funds")),
+    )
+    found = _donors({"name": "X"}, source="Water", spec=spec, edge="cofunds")
+    assert found == ([], ["missing-endpoint"])
+    found = _donors({"name": "X", "code": "1"}, source="x", spec=spec, edge="cofunds")
+    assert found == (["donor:1"], [])
+
+
+def test_an_extractor_of_ids_never_lands_on_a_name():
+    def projects(ctx):
+        return Extraction(
+            nodes=[ExtractedNode("project:7", "project", {"title": "Project 3"})]
+        )
+
+    def funds(ctx):
+        return Extraction(
+            edges=[
+                ExtractedEdge("funds:0", "funds", "project:7", ref, {})
+                for ref in ("project:3", "Project 3")
+            ]
+        )
+
+    g = _graph(bindings={"project": projects, "funds": funds})
+    assert _ends(g) == []
+    assert [s["reason"] for s in g.report["skipped_edges"]] == ["missing-endpoint"] * 2
+
+
+def test_a_cycle_of_types_ends():
+    spec = GraphSpec(node_types=(NodeType("a", is_a="b"), NodeType("b", is_a="a")))
+    assert spec.is_subtype("a", "b") and not spec.is_subtype("a", "c")
+
+
+def test_items_without_text_sources_are_grounded_in_the_text_given():
+    ctx = ExtractionContext("donor", SPEC.node_type("donor"), coerce_sources([]), SPEC)
+    made = items_to_extraction([{"name": "Gov X"}], ctx.element_type, ctx, "by Gov X.")
+    quote, position = made.nodes[0].evidence.grounding
+    assert (position.source_id, position.start, quote.suffix) == ("source", 3, ".")
+
+
 @pytest.mark.parametrize("source", ["Gov Z", "", "!!!", None])
 def test_a_name_of_no_node_is_a_missing_endpoint(source):
     g = _graph(
-        donor=[{"name": "Gov X", "code": "Gov Z"}, {"name": "x"}],
+        donor=[{"name": "Gov X", "code": "Gov Z"}, {"name": "x"}, {"name": "?"}],
         project=[{"title": "Water"}],
         funds=[{"_source": source, "_target": "Water"}],
     )
@@ -128,8 +210,7 @@ def test_a_value_is_grounded_in_the_source_that_holds_it():
         quote, position = g.evidence[node].grounding
         assert position.source_id == source_id
         assert texts[source_id][position.start : position.end] == name == quote.exact
-        assert texts[source_id].endswith(quote.suffix) or quote.suffix
-        assert quote.prefix + quote.exact + quote.suffix in texts[source_id]
+        assert quote.prefix + quote.exact + quote.suffix == texts[source_id]
 
 
 def test_text_across_two_sources_is_no_evidence():

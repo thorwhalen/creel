@@ -14,25 +14,31 @@ from typing import Any, Mapping
 _NUMERIC = ("int", "float", "number")
 # a single run of leading sign + digits + at most one decimal point (post-cleaning)
 _NUMBER_RE = re.compile(r"^-?\d+(?:\.\d+)?$|^-?\.\d+$")
-# ISO 4217: the codes of the currencies in use, in any case unless they are also words
+# ISO 4217 codes, some that the euro or another code replaced, and two in common use
+# (CNH, RMB). Only in capitals, since many are also words or names ("mad", "Ron"); without
+# ALL and TOP, which are words in capitals too ("TOP 10").
 _CURRENCY_CODES = """
-AED AFN AMD AOA ARS AUD AWG AZN BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP
-BYN BZD CAD CDF CHF CLP CNY CRC CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP
-GBP GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES
-KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MRU
-MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PGK PHP PKR PLN PYG QAR RON
-RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND
-TTD TWD TZS UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR
-ZMW ZWG
+AED AFN AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+CAD CDF CHF CLF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP
+GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS
+KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR
+MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD
+RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TRY
+TTD TWD TZS UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XDR XOF XPF YER ZAR ZMW
+ZWG ANG ATS BEF BGN DEM EEK ESP FIM FRF GRD HRK IEP ITL LTL LVL NLG PTE SIT SKK CNH RMB
 """.split()
-_CURRENCY_CODES_THAT_ARE_WORDS = "ALL BAM COP CUP GEL MOP PEN TOP TRY".split()
-# one mark at either end: a code ("USD", "eur"), or a dollar with its country ("US$")
+_CURRENCY_MARKS = "|".join(
+    [
+        *_CURRENCY_CODES,
+        "(?i:usd|eur|gbp|chf|cad|aud|jpy)",
+        r"(?i:rs|kr)\.?|zł|Kč|Ft|лв\.?|円|元|원",
+        r"(?:US|CA|AU|NZ|HK|MX|NT|[ACRS])\s?(?=\$)",  # the country of a dollar
+    ]
+)
+# one mark, as a word of its own, before or after everything else but signs and brackets
 _CURRENCY_MARK_RE = re.compile(
-    r"^\s*(?:{0})(?![A-Za-z])|(?<![A-Za-z])(?:{0})\s*$".format(
-        rf"(?i:{'|'.join(_CURRENCY_CODES)})"
-        rf"|{'|'.join(_CURRENCY_CODES_THAT_ARE_WORDS)}"
-        r"|(?:US|CA|AU|NZ|HK|[ACRS])(?=\$)"
-    )
+    rf"^(?P<before>[^\w.]*)(?:{_CURRENCY_MARKS})(?![^\W\d_])"
+    rf"|(?<![^\W\d_])(?:{_CURRENCY_MARKS})(?=[^\w.]*$)"
 )
 
 
@@ -81,7 +87,7 @@ def cast_value(value: Any, to: str | None) -> Any:
     elif isinstance(value, Mapping):
         return value
     else:
-        text = _CURRENCY_MARK_RE.sub("", str(value), count=1)
+        text = _CURRENCY_MARK_RE.sub(r"\g<before>", str(value), count=1)
         if any(ch.isalpha() for ch in text):
             return value
         cleaned = re.sub(r"[^0-9.\-]", "", text)

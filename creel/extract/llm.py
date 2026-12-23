@@ -20,7 +20,15 @@ import importlib
 import json
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Optional, Protocol, runtime_checkable
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    Mapping,
+    Optional,
+    Protocol,
+    runtime_checkable,
+)
 
 from creel.evidence import (
     AUTO,
@@ -159,6 +167,9 @@ class LLMExtractor:
     id_attribute: Optional[str] = None
     policy: Optional[ExtractionPolicy] = None
 
+    # the prompt asks for "names/ids": extract() then looks for the node of that name
+    endpoints_may_be_names: ClassVar[bool] = True
+
     def __call__(self, ctx: ExtractionContext) -> Extraction:
         client = ctx.services.get("llm")
         if client is None:
@@ -277,12 +288,12 @@ def items_to_extraction(
             confidence=_confidence(verified, base_confidence, review_below),
         )
         if isinstance(element_type, EdgeType):
+            ends = item.get("_source"), item.get("_target")
             edges.append(
                 ExtractedEdge(
                     f"{element_type.id}:{i}",
                     element_type.id,
-                    str(item.get("_source") or ""),
-                    str(item.get("_target") or ""),
+                    *("" if end is None else str(end) for end in ends),
                     attrs,
                     evidence,
                 )
@@ -363,6 +374,8 @@ class ClusterLLMExtractor:
 
     max_retries: int = 2
     model: Optional[str] = None
+
+    endpoints_may_be_names: ClassVar[bool] = True
 
     def __call__(self, ctx: ExtractionContext) -> Extraction:
         client = ctx.services.get("llm")

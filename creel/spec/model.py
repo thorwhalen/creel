@@ -188,12 +188,15 @@ class GraphSpec:
 
     def is_subtype(self, type_id: str, ancestor_id: str) -> bool:
         """True if ``type_id`` equals or descends from ``ancestor_id`` (is_a + mixins)."""
-        if type_id == ancestor_id:
-            return True
-        et = self.element_type(type_id)
-        if et is None:
-            return False
-        return any(self.is_subtype(p, ancestor_id) for p in et.parents)
+        seen, to_see = set(), [type_id]
+        while to_see:
+            current = to_see.pop()
+            if current == ancestor_id:
+                return True
+            et = None if current in seen else self.element_type(current)
+            seen.add(current)
+            to_see.extend(et.parents if et else ())
+        return False
 
     def iter_element_types(self) -> Iterable[ElementType]:
         """Yield every node-type then every edge-type."""
