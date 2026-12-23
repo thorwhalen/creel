@@ -143,7 +143,9 @@ class _Endpoints:
         declared = [list(effective_attributes(self._spec, t)) for t in types]
         first = [names[0] for names in declared if names and "name" not in names]
         id_part = str(node.id).partition(":")[2]
-        names = [attributes.get(a) for a in (["name"] if "name" in attributes else first)]
+        names = [
+            attributes.get(a) for a in (["name"] if "name" in attributes else first)
+        ]
         names += [
             v
             for v in attributes.values()
