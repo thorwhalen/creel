@@ -131,9 +131,24 @@ class _Endpoints:
     def _by_name(self) -> dict[str, list[Node]]:
         by_name = defaultdict(list)
         for node in self._graph.nodes():
-            for name in _names(node):
+            for name in self._names(node):
                 by_name[name].append(node)
         return by_name
+
+    def _names(self, node: Node) -> set[str]:
+        """What a text may call ``node``: its ``name``, or when it has no such attribute
+        the first one its type declares; and the attribute its id was made from."""
+        attributes = node.attributes
+        types = map(self._spec.node_type, node.types)
+        first = [t.attributes[0].name for t in types if t and t.attributes]
+        id_part = str(node.id).partition(":")[2]
+        names = [attributes.get(a) for a in (["name"] if "name" in attributes else first)]
+        names += [
+            v
+            for v in attributes.values()
+            if isinstance(v, (str, int)) and slug(v) == id_part
+        ]
+        return {key for key in map(_name_key, names) if key}
 
     def of(self, edge: ExtractedEdge, *, by_name: bool) -> tuple[list[str], list[str]]:
         """The ids of the nodes that the source and the target of ``edge`` may mean."""
@@ -170,20 +185,6 @@ class _Endpoints:
                 return found
             level = [parent for t in types if t for parent in t.parents]
         return []
-
-
-def _names(node: Node) -> set[str]:
-    """What a text may call ``node``: its ``name``, or else its first attribute (that is
-    what the LLM strategy makes an id from), and the attribute its id was made from."""
-    attributes = node.attributes
-    id_part = str(node.id).partition(":")[2]
-    names = [attributes.get("name") or next(iter(attributes.values()), None)]
-    names += [
-        v
-        for v in attributes.values()
-        if isinstance(v, (str, int)) and slug(v) == id_part
-    ]
-    return {key for key in map(_name_key, names) if key}
 
 
 def _name_key(name: Any) -> str:

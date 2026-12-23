@@ -118,8 +118,32 @@ def test_only_what_names_a_node_is_looked_up():
     assert _donors(donor, source="AFD") == (["donor:gx-1"], [])
     assert _donors(donor, source="GX-1") == (["donor:gx-1"], [])
     assert _donors(donor, source="France") == ([], ["missing-endpoint"])
-    unnamed = {"title": "Agency", "code": "7"}
-    assert _donors(unnamed, source="agency") == (["donor:7"], [])
+    unnamed = {"country": "France", "name": "", "code": "7"}
+    assert _donors(unnamed, source="France") == ([], ["missing-endpoint"])
+
+
+@pytest.mark.parametrize("target, found", [("Rural Roads", True), ("Kenya", False)])
+def test_without_a_name_the_first_attribute_of_the_type_is_one(target, found):
+    project = {"country": "Kenya", "title": "Rural Roads", "code": "P1"}
+    g = _graph(
+        bindings={"project": LLMExtractor(id_attribute="code")},
+        donor=[{"name": "AFD"}],
+        project=[project],
+        funds=[{"_source": "AFD", "_target": target}],
+    )
+    assert _ends(g) == ([("donor:afd", "project:p1")] if found else [])
+
+
+def test_a_target_that_two_nodes_have_is_not_guessed():
+    twins = [{"title": "Water", "code": "1"}, {"title": "Water", "code": "2"}]
+    g = _graph(
+        bindings={"project": LLMExtractor(id_attribute="code")},
+        donor=[{"name": "AFD"}],
+        project=twins,
+        funds=[{"_source": "AFD", "_target": "Water"}],
+    )
+    assert _ends(g) == []
+    assert [s["reason"] for s in g.report["skipped_edges"]] == ["ambiguous-endpoint"]
 
 
 def test_a_number_is_a_name_too():
@@ -220,3 +244,18 @@ def test_text_across_two_sources_is_no_evidence():
     )
     evidence = g.evidence["donor:gov-x"]
     assert evidence.grounding == () and evidence.confidence.verified is False
+
+
+def test_a_cluster_pass_gives_names_too():
+    class ClusterLLM:
+        def complete_json(self, *, prompt, schema, system=None):
+            return {
+                "donor": [{"name": "Gov X"}],
+                "project": [{"title": "Water Access"}],
+                "funds": [{"_source": "Gov X", "_target": "Water Access"}],
+            }
+
+    cluster = {"strategy": "cluster_llm", "elements": ("donor", "project", "funds")}
+    services = {"llm": ClusterLLM()}
+    g = extract("Gov X funds Water Access.", SPEC, {"all": cluster}, services=services)
+    assert _ends(g) == [("donor:gov-x", "project:water-access")]

@@ -227,9 +227,11 @@ Either way, `graph.report["unbound_elements"]` lists what had no binding. Edges
 whose endpoint ids don't resolve to a node are dropped and listed in
 `graph.report["skipped_edges"]` as `missing-endpoint` — usually an
 endpoint-template/id-template mismatch. An edge that the LLM strategy extracts may give a
-name instead of an id: the `name` (or else the first attribute) of a node of the
-endpoint's type, or the attribute its id was made from. When several nodes have that
-name, the edge is dropped as `ambiguous-endpoint`.
+name instead of an id: the `name` of a node of the endpoint's type (or, when it has no
+such attribute, the first one its type declares), or the attribute its id was made from.
+When several nodes have that name, the edge is dropped as `ambiguous-endpoint`. An
+extractor class of your own opts in with the class attribute
+`endpoints_may_be_names = True`; a function wrapped around `LLMExtractor` does not have it.
 
 ## End-to-end (verified)
 
