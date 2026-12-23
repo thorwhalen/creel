@@ -31,7 +31,7 @@ from creel.extract.transforms import slug
 from creel.graph.model import Graph, Node
 from creel.join import ResolvedPlan, SchemaAsExtractor, join
 from creel.sources import SourcesArg, coerce_sources
-from creel.spec.model import GraphSpec
+from creel.spec.model import GraphSpec, effective_attributes
 
 # on_missing_binding policies
 SCHEMA_AS_EXTRACTOR = "schema_as_extractor"
@@ -136,11 +136,12 @@ class _Endpoints:
         return by_name
 
     def _names(self, node: Node) -> set[str]:
-        """What a text may call ``node``: its ``name``, or when it has no such attribute
-        the first one its type declares; and the attribute its id was made from."""
+        """What a text may call ``node``: its ``name``, or when its type has no such
+        attribute the first one it has; and the attribute its id was made from."""
         attributes = node.attributes
-        types = map(self._spec.node_type, node.types)
-        first = [t.attributes[0].name for t in types if t and t.attributes]
+        types = [t for t in node.types if self._spec.node_type(t)]
+        declared = [list(effective_attributes(self._spec, t)) for t in types]
+        first = [names[0] for names in declared if names and "name" not in names]
         id_part = str(node.id).partition(":")[2]
         names = [attributes.get(a) for a in (["name"] if "name" in attributes else first)]
         names += [

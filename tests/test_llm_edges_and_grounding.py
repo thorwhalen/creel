@@ -134,6 +134,32 @@ def test_without_a_name_the_first_attribute_of_the_type_is_one(target, found):
     assert _ends(g) == ([("donor:afd", "project:p1")] if found else [])
 
 
+@pytest.mark.parametrize("own", [(), (AttrSchema("country"),)])
+def test_an_inherited_attribute_comes_first(own):
+    project = NodeType("project", attributes=(AttrSchema("title"), AttrSchema("code")))
+    road = NodeType("road", is_a="project", attributes=own)
+    spec = GraphSpec(node_types=(SPEC.node_types[0], project, road), edge_types=(FUNDS,))
+    g = _graph(
+        spec=spec,
+        bindings={"road": LLMExtractor(id_attribute="code")},
+        donor=[{"name": "AFD"}, {"name": "KfW"}],
+        road=[{"country": "Kenya", "title": "Rural Roads", "code": "P1"}],
+        funds=[
+            {"_source": "AFD", "_target": "Rural Roads"},
+            {"_source": "KfW", "_target": "Kenya"},
+        ],
+    )
+    assert _ends(g) == [("donor:afd", "road:p1")]
+
+
+def test_a_name_that_was_left_out_is_not_replaced():
+    donor = NodeType("donor", attributes=(AttrSchema("country"), AttrSchema("name")))
+    spec = GraphSpec(node_types=(donor, SPEC.node_types[1]), edge_types=(FUNDS,))
+    unnamed = {"country": "France", "code": "7"}
+    assert _donors(unnamed, source="France", spec=spec) == ([], ["missing-endpoint"])
+    assert _donors(unnamed, source="7", spec=spec) == (["donor:7"], [])
+
+
 def test_a_target_that_two_nodes_have_is_not_guessed():
     twins = [{"title": "Water", "code": "1"}, {"title": "Water", "code": "2"}]
     g = _graph(
