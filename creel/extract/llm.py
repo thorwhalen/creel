@@ -258,13 +258,15 @@ def items_to_extraction(
 
     Each item is grounded (faithfulness gate) and gets an evidence record. Shared by
     the single-element :class:`LLMExtractor` and the :class:`ClusterLLMExtractor`.
+    ``text`` is what the model read; values are looked up in the text sources of ``ctx``,
+    and in ``text`` only when there are none.
     """
     nodes, edges = [], []
-    source_id = next((s.id for s in ctx.sources.texts()), "source")
+    texts = {s.id: s.content for s in ctx.sources.texts()} or {"source": text}
     derived = ",".join(s.id for s in ctx.sources.texts()) or "source"
     for i, item in enumerate(items):
         attrs = {k: v for k, v in item.items() if not str(k).startswith("_")}
-        grounding, verified = _ground(attrs, text, source_id)
+        grounding, verified = _ground(attrs, texts)
         evidence = Evidence(
             provenance=Provenance(
                 derived_from=derived,
@@ -279,8 +281,8 @@ def items_to_extraction(
                 ExtractedEdge(
                     f"{element_type.id}:{i}",
                     element_type.id,
-                    str(item.get("_source", "")),
-                    str(item.get("_target", "")),
+                    str(item.get("_source") or ""),
+                    str(item.get("_target") or ""),
                     attrs,
                     evidence,
                 )
@@ -325,11 +327,18 @@ def _confidence(
     )
 
 
-def _ground(attrs: Mapping[str, Any], text: str, source_id: str):
-    """Faithfulness gate: ground the first string value that occurs verbatim in ``text``."""
+def _ground(attrs: Mapping[str, Any], texts: Mapping[str, str]):
+    """Faithfulness gate: ground the first string value that occurs verbatim in a source.
+
+    ``texts`` maps a source id to its text; the position is the one in that text.
+    """
     for value in attrs.values():
-        if isinstance(value, str) and value and value in text:
+        if not isinstance(value, str) or not value:
+            continue
+        for source_id, text in texts.items():
             start = text.find(value)
+            if start == -1:
+                continue
             end = start + len(value)
             return (
                 TextQuoteSelector(

@@ -8,8 +8,8 @@ This is creel's single public entry point and the embodiment of the whole packag
 3. maps each resolved extractor over the sources (embarrassingly parallel in
    principle; run sequentially here for determinism and simplicity);
 4. assembles the results into a Labeled Property Graph — nodes first, then the
-   edges that reference them — attaching each element's evidence to the separable
-   audit sidecar;
+   edges that reference them, by node id or by name — attaching each element's
+   evidence to the separable audit sidecar;
 5. returns the graph (the single source of truth), with ``graph.evidence`` and
    ``graph.report`` carrying the joinable audit/diagnostic layers.
 
@@ -19,12 +19,14 @@ verifier subsystem (decision D6), not of the facade.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any, Mapping, Optional, Union
 
 from creel.bindings import ExtractorBindings, coerce_bindings
 from creel.extract.cache import Cache, NullCache
-from creel.extract.protocol import ExtractionContext
-from creel.graph.model import Graph
+from creel.extract.protocol import ExtractedEdge, ExtractionContext
+from creel.extract.transforms import slug
+from creel.graph.model import Graph, Node
 from creel.join import ResolvedPlan, SchemaAsExtractor, join
 from creel.sources import SourcesArg, coerce_sources
 from creel.spec.model import GraphSpec
@@ -112,6 +114,53 @@ def extract(
     return graph
 
 
+def _names(node: Node) -> set[str]:
+    """The names a relation may give a node, slugged: its id's, and what identifies it.
+
+    What identifies a node is its ``name`` and its first attribute, from which the LLM
+    strategy makes its id.
+    """
+    first = next(iter(node.attributes.values()), None)
+    named = [node.id.partition(":")[2], node.attributes.get("name"), first]
+    return {slug(n) for n in named if _has_name(n)}
+
+
+def _has_name(value: Any) -> bool:
+    return value is not None and any(ch.isalnum() for ch in str(value))
+
+
+class _Endpoints:
+    """Finds the node an edge's end refers to: by id, else by a name only one node has."""
+
+    def __init__(self, graph: Graph, spec: GraphSpec):
+        self._graph, self._spec = graph, spec
+        self._by_name: dict[str, list[Node]] = defaultdict(list)
+        for node in graph.nodes():
+            for name in _names(node):
+                self._by_name[name].append(node)
+
+    def find(self, ref: str, type_id: Optional[str]) -> list[str]:
+        """The ids of the nodes ``ref`` may mean, of type ``type_id`` when it is given."""
+        if self._graph.has_node(ref):
+            return [ref]
+        if not _has_name(ref):
+            return []
+        return [
+            node.id
+            for node in self._by_name.get(slug(ref), ())
+            if type_id is None
+            or any(self._spec.is_subtype(t, type_id) for t in node.types)
+        ]
+
+    def of(self, edge: ExtractedEdge) -> tuple[list[str], list[str]]:
+        """The candidate nodes for the two ends of ``edge``."""
+        edge_type = self._spec.edge_type(edge.type)
+        return (
+            self.find(edge.source, getattr(edge_type, "subject_type", None)),
+            self.find(edge.target, getattr(edge_type, "object_type", None)),
+        )
+
+
 def _run_plan(
     plan: ResolvedPlan,
     bundle,
@@ -143,12 +192,15 @@ def _run_plan(
             graph.evidence[node.id] = node.evidence
 
     skipped: list[dict[str, str]] = []
+    endpoints = _Endpoints(graph, graph_spec)
     for edge in all_edges:
-        if not (graph.has_node(edge.source) and graph.has_node(edge.target)):
+        sources, targets = endpoints.of(edge)
+        if not (len(sources) == len(targets) == 1):
+            is_missing = not sources or not targets
             skipped.append(
                 {
                     "edge_id": edge.id,
-                    "reason": "missing-endpoint",
+                    "reason": "missing-endpoint" if is_missing else "ambiguous-endpoint",
                     "source": edge.source,
                     "target": edge.target,
                 }
@@ -156,8 +208,8 @@ def _run_plan(
             continue
         graph.add_edge(
             edge.id,
-            source=edge.source,
-            target=edge.target,
+            source=sources[0],
+            target=targets[0],
             type=edge.type,
             attributes=edge.attributes,
         )

@@ -14,6 +14,26 @@ from typing import Any, Mapping
 _NUMERIC = ("int", "float", "number")
 # a single run of leading sign + digits + at most one decimal point (post-cleaning)
 _NUMBER_RE = re.compile(r"^-?\d+(?:\.\d+)?$|^-?\.\d+$")
+# ISO 4217: the codes of the currencies in use, in any case unless they are also words
+_CURRENCY_CODES = """
+AED AFN AMD AOA ARS AUD AWG AZN BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP
+BYN BZD CAD CDF CHF CLP CNY CRC CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP
+GBP GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES
+KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MRU
+MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PGK PHP PKR PLN PYG QAR RON
+RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND
+TTD TWD TZS UAH UGX USD UYU UZS VED VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR
+ZMW ZWG
+""".split()
+_CURRENCY_CODES_THAT_ARE_WORDS = "ALL BAM COP CUP GEL MOP PEN TOP TRY".split()
+# one mark at either end: a code ("USD", "eur"), or a dollar with its country ("US$")
+_CURRENCY_MARK_RE = re.compile(
+    r"^\s*(?:{0})(?![A-Za-z])|(?<![A-Za-z])(?:{0})\s*$".format(
+        rf"(?i:{'|'.join(_CURRENCY_CODES)})"
+        rf"|{'|'.join(_CURRENCY_CODES_THAT_ARE_WORDS)}"
+        r"|(?:US|CA|AU|NZ|HK|[ACRS])(?=\$)"
+    )
+)
 
 
 def slug(value: Any) -> str:
@@ -40,11 +60,15 @@ def slug(value: Any) -> str:
 def cast_value(value: Any, to: str | None) -> Any:
     """Cast ``value`` to ``to`` (``int``/``float``/``number``); else return unchanged.
 
-    Numeric casts tolerate thousands separators and surrounding currency symbols and
-    accept already-numeric inputs. **Non-scalar** values are handled structurally
+    Numeric casts tolerate thousands separators and a currency symbol or code at either
+    end, and accept already-numeric inputs. **Non-scalar** values are handled structurally
     (lists/tuples cast element-wise; mappings returned unchanged) and **any string
     that doesn't denote a single number** (dates like ``"2020-01-01"``, codes like
-    ``"12-34"``) is returned unchanged rather than crashing.
+    ``"12-34"``, and anything with other letters in it, like ``"3 million"``) is returned
+    unchanged rather than crashing.
+
+    >>> cast_value("USD 1,000", "int"), cast_value("3 million", "int")
+    (1000, '3 million')
     """
     if to not in _NUMERIC:
         return value
@@ -57,7 +81,10 @@ def cast_value(value: Any, to: str | None) -> Any:
     elif isinstance(value, Mapping):
         return value
     else:
-        cleaned = re.sub(r"[^0-9.\-]", "", str(value))
+        text = _CURRENCY_MARK_RE.sub("", str(value), count=1)
+        if any(ch.isalpha() for ch in text):
+            return value
+        cleaned = re.sub(r"[^0-9.\-]", "", text)
         if not _NUMBER_RE.match(cleaned):
             return value
         number = float(cleaned)

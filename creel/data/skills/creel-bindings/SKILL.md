@@ -223,9 +223,11 @@ A grammar element with no binding is handled by `extract(..., on_missing_binding
 - `"skip"` — leave it unpopulated. Best for deterministic-only runs.
 - `"error"` — raise, listing the unbound element ids. Use to assert full coverage.
 
-Either way, `graph.report["unbound_elements"]` lists what had no binding. Edges
-whose endpoint ids don't resolve to a node are dropped and listed in
-`graph.report["skipped_edges"]` — usually an endpoint-template/id-template mismatch.
+Either way, `graph.report["unbound_elements"]` lists what had no binding. An edge's
+endpoint is a node id, or a name (the node's `name`, its first attribute, or the part
+of its id after the colon) that only one node of the endpoint's type has. Other edges are
+dropped and listed in `graph.report["skipped_edges"]`: `missing-endpoint` (usually an
+endpoint-template/id-template mismatch) or `ambiguous-endpoint` (several nodes of that name).
 
 ## End-to-end (verified)
 
