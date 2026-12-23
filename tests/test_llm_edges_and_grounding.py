@@ -14,6 +14,7 @@ from creel.extract.protocol import (
     ExtractionContext,
 )
 from creel.sources import Source, coerce_sources
+from creel.spec.model import effective_attributes
 
 FUNDS = EdgeType("funds", subject_type="donor", object_type="project")
 SPEC = GraphSpec(
@@ -150,6 +151,21 @@ def test_an_inherited_attribute_comes_first(own):
         ],
     )
     assert _ends(g) == [("donor:afd", "road:p1")]
+
+
+def test_types_that_inherit_from_each_other_have_the_attributes_of_both():
+    work = NodeType("work", is_a="project", attributes=(AttrSchema("title"),))
+    project = NodeType("project", is_a="work", attributes=(AttrSchema("code"),))
+    spec = GraphSpec(node_types=(SPEC.node_types[0], work, project), edge_types=(FUNDS,))
+    assert set(effective_attributes(spec, "project")) == {"title", "code"}
+    assert set(effective_attributes(spec, "work")) == {"title", "code"}
+    g = _graph(
+        spec=spec,
+        donor=[{"name": "AFD"}],
+        project=[{"title": "Water", "code": "1"}],
+        funds=[{"_source": "AFD", "_target": "Water"}],
+    )
+    assert _ends(g) == [("donor:afd", "project:water")]
 
 
 def test_a_name_that_was_left_out_is_not_replaced():
